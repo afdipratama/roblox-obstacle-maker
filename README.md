@@ -38,8 +38,8 @@ Permukaan pijak sebuah model = part tertinggi yang menutupi titik tengah model d
 
 ## Pemakaian
 
-1. Pilih Folder model di Explorer, lalu klik tombol **Folder model** di panel.
-2. Dengan cara yang sama, pilih **Titik awal** dan **Titik akhir**. Keduanya bisa berupa Part (misalnya SpawnLocation di kaki gunung), Model, atau Attachment.
+1. Klik tombol **Folder model ▾**. Akan muncul daftar semua Folder yang berisi model (dari ServerStorage, ReplicatedStorage, Workspace, dan lainnya). Klik folder yang ingin dipakai.
+2. Klik tombol **Titik awal**, lalu klik lokasinya langsung di map (viewport 3D). Lokasi itu akan ditandai bola hijau. Lakukan hal yang sama untuk **Titik akhir**, yang ditandai bola merah. Untuk membatalkan, klik tombolnya sekali lagi. Sebaiknya klik permukaan datar tempat karakter berdiri.
 3. Atur **Kesulitan** (Mudah / Sedang / Sulit / Ekstrem), **Seed**, kepadatan hiasan, dan lebar koridor zig-zag.
 4. Isi data **Karakter**, atau klik **Baca dari StarterPlayer** untuk mengambil nilai dari game Anda.
 5. Klik **Preview** untuk melihat hasil beserta busur lompatan. Warna busur menunjukkan seberapa berat lompatan itu:

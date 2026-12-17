@@ -459,8 +459,8 @@ local SETTINGS_KEY = "ObstacleGeneratorSettings_v1"
 ---------------------------------------------------------------------------
 local state = {
 	source = nil,
-	startObj = nil,
-	finishObj = nil,
+	startPos = nil, -- Vector3, dipilih dengan klik di map
+	finishPos = nil,
 	difficulty = "Sedang",
 	seed = "12345",
 	propDensity = 0.6,
@@ -680,30 +680,12 @@ local function gatherTemplates(folder)
 	return platforms, props, warnings
 end
 
--- Record titik awal/akhir dari Part / Model / Attachment.
-local function objectRecord(obj, kind)
-	if obj:IsA("Attachment") then
-		local p = obj.WorldPosition
-		return {
-			kind = kind, x = p.X, y = p.Y, z = p.Z, yaw = 0, hx = 1, hz = 1,
-			box = { minX = p.X - 1, maxX = p.X + 1, minY = p.Y - 1, maxY = p.Y, minZ = p.Z - 1, maxZ = p.Z + 1 },
-		}
-	end
-	local parts = collectParts(obj)
-	if #parts == 0 then
-		return nil
-	end
-	local boxes, all = partBoxes(parts, Vector3.zero)
-	local top = findSurfaces(boxes, all)
+-- Record titik awal/akhir dari titik yang diklik di map.
+-- Karakter berdiri di titik itu; anggap pijakannya selebar badan karakter.
+local function pointRecord(p, kind)
 	return {
-		kind = kind,
-		x = (top.min.X + top.max.X) / 2,
-		y = top.max.Y,
-		z = (top.min.Z + top.max.Z) / 2,
-		yaw = 0,
-		hx = (top.max.X - top.min.X) / 2,
-		hz = (top.max.Z - top.min.Z) / 2,
-		box = { minX = all.min.X, maxX = all.max.X, minY = all.min.Y, maxY = all.max.Y, minZ = all.min.Z, maxZ = all.max.Z },
+		kind = kind, x = p.X, y = p.Y, z = p.Z, yaw = 0, hx = 1, hz = 1,
+		box = { minX = p.X - 1, maxX = p.X + 1, minY = p.Y - 2, maxY = p.Y, minZ = p.Z - 1, maxZ = p.Z + 1 },
 	}
 end
 
@@ -1030,14 +1012,14 @@ local function validateInputs()
 	if not state.source or not state.source.Parent then
 		return "Pilih folder model terlebih dahulu."
 	end
-	if not state.startObj or not state.startObj.Parent then
-		return "Pilih titik awal (Part/Model/Attachment)."
+	if not state.startPos then
+		return "Tentukan titik awal: klik tombol Titik awal, lalu klik di map."
 	end
-	if not state.finishObj or not state.finishObj.Parent then
-		return "Pilih titik akhir (Part/Model/Attachment)."
+	if not state.finishPos then
+		return "Tentukan titik akhir: klik tombol Titik akhir, lalu klik di map."
 	end
-	if state.startObj == state.finishObj then
-		return "Titik awal dan akhir tidak boleh sama."
+	if (state.startPos - state.finishPos).Magnitude < 2 then
+		return "Titik awal dan akhir terlalu dekat."
 	end
 	if state.outputName == "" then
 		return "Nama folder hasil kosong."
@@ -1063,11 +1045,8 @@ local function build(isPreview)
 	if #platforms == 0 then
 		return false, "Folder tidak berisi model pijakan. Beri attribute ObstacleRole=\"Platform\" atau taruh di subfolder 'Pijakan'."
 	end
-	local startRec = objectRecord(state.startObj, "start")
-	local finishRec = objectRecord(state.finishObj, "finish")
-	if not startRec or not finishRec then
-		return false, "Titik awal/akhir harus berisi BasePart atau berupa Attachment."
-	end
+	local startRec = pointRecord(state.startPos, "start")
+	local finishRec = pointRecord(state.finishPos, "finish")
 
 	local profile = Core.jumpProfile({
 		walkSpeed = state.walkSpeed,
@@ -1334,45 +1313,227 @@ local function setStatus(text)
 	end
 end
 
-local function pickerField(labelText, key, accept, hint)
+local function rowButton(labelText, text)
 	local f = row(labelText)
-	local b = styledButton("Klik untuk ambil dari Selection", f)
+	local b = styledButton(text, f)
 	b.Size = UDim2.new(0.58, 0, 1, 0)
 	b.Position = UDim2.new(0.42, 0, 0, 0)
 	b.TextTruncate = Enum.TextTruncate.AtEnd
-	local function refresh()
-		local o = state[key]
-		b.Text = (o and o.Parent) and ("✓ " .. o.Name) or "Klik untuk ambil dari Selection"
-	end
-	b.Activated:Connect(function()
-		local selected = Selection:Get()
-		local sel = selected[1]
-		if not sel then
-			setStatus(labelText .. ": belum ada yang dipilih. Klik objeknya dulu di Explorer, lalu klik tombol ini lagi.")
-		elseif not accept(sel) then
-			setStatus(labelText .. ": '" .. sel.Name .. "' (" .. sel.ClassName .. ") tidak cocok. " .. hint)
-		else
-			state[key] = sel
-			setStatus(labelText .. " = " .. sel:GetFullName())
+	return b
+end
+
+-- Folder model: dipilih dari daftar folder yang berisi model ---------------
+local function isPluginOutput(inst)
+	local cur = inst
+	while cur and cur ~= game do
+		if cur:GetAttribute(OUTPUT_TAG) or cur:GetAttribute(PREVIEW_TAG) then
+			return true
 		end
-		refresh()
+		cur = cur.Parent
+	end
+	return false
+end
+
+local function countModels(folder)
+	local n = 0
+	for _, c in ipairs(folder:GetChildren()) do
+		if c:IsA("Model") or c:IsA("BasePart") then
+			n += 1
+		elseif c:IsA("Folder") then
+			for _, cc in ipairs(c:GetChildren()) do
+				if cc:IsA("Model") or cc:IsA("BasePart") then
+					n += 1
+				end
+			end
+		end
+	end
+	return n
+end
+
+local function folderCandidates()
+	local list = {}
+	local roots = {
+		game:GetService("ServerStorage"),
+		game:GetService("ReplicatedStorage"),
+		workspace,
+		game:GetService("ReplicatedFirst"),
+		game:GetService("Lighting"),
+	}
+	for _, root in ipairs(roots) do
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("Folder") and not isPluginOutput(d) then
+				local n = countModels(d)
+				if n > 0 then
+					table.insert(list, { folder = d, count = n, path = d:GetFullName() })
+				end
+			end
+			if #list >= 300 then
+				break
+			end
+		end
+	end
+	table.sort(list, function(x, y)
+		return x.path < y.path
+	end)
+	return list
+end
+
+local function folderField()
+	local b = rowButton("Folder model", "Pilih folder ▾")
+	local listFrame = Instance.new("Frame")
+	listFrame.Size = UDim2.new(1, 0, 0, 0)
+	listFrame.AutomaticSize = Enum.AutomaticSize.Y
+	listFrame.BorderSizePixel = 0
+	listFrame.Visible = false
+	listFrame.LayoutOrder = nextOrder()
+	theme(listFrame, "BackgroundColor3", SC.InputFieldBackground)
+	listFrame.Parent = scroll
+	local ll = Instance.new("UIListLayout")
+	ll.Padding = UDim.new(0, 2)
+	ll.SortOrder = Enum.SortOrder.LayoutOrder
+	ll.Parent = listFrame
+
+	local function refresh()
+		local o = state.source
+		b.Text = (o and o.Parent) and ("✓ " .. o.Name .. "  ▾") or "Pilih folder ▾"
+	end
+
+	local function close()
+		listFrame.Visible = false
+		for _, c in ipairs(listFrame:GetChildren()) do
+			if c:IsA("GuiObject") then
+				c:Destroy()
+			end
+		end
+	end
+
+	b.Activated:Connect(function()
+		if listFrame.Visible then
+			close()
+			return
+		end
+		local items = folderCandidates()
+		if #items == 0 then
+			local l = makeText("TextLabel", "Tidak ada Folder berisi Model/MeshPart. Buat Folder (mis. di ServerStorage) lalu isi dengan model Anda.", listFrame)
+			l.Size = UDim2.new(1, 0, 0, 0)
+			l.AutomaticSize = Enum.AutomaticSize.Y
+			l.TextWrapped = true
+			l.BackgroundTransparency = 1
+			theme(l, "TextColor3", SC.DimmedText)
+		end
+		for i, it in ipairs(items) do
+			local item = makeText("TextButton", string.format("%s  (%d model)", it.path, it.count), listFrame)
+			item.Size = UDim2.new(1, 0, 0, 22)
+			item.LayoutOrder = i
+			item.TextXAlignment = Enum.TextXAlignment.Left
+			item.TextTruncate = Enum.TextTruncate.AtStart
+			item.BackgroundTransparency = 1
+			theme(item, "TextColor3", it.folder == state.source and SC.LinkText or SC.MainText)
+			local p = Instance.new("UIPadding")
+			p.PaddingLeft = UDim.new(0, 6)
+			p.Parent = item
+			item.Activated:Connect(function()
+				state.source = it.folder
+				refresh()
+				close()
+				setStatus("Folder model = " .. it.path .. " (" .. it.count .. " model)")
+			end)
+		end
+		listFrame.Visible = true
 	end)
 	refresh()
-	return refresh
+end
+
+-- Titik awal/akhir: klik tombol, lalu klik di map --------------------------
+local markers = {}
+local function setMarker(key, pos, color)
+	if markers[key] then
+		markers[key]:Destroy()
+		markers[key] = nil
+	end
+	if not pos then
+		return
+	end
+	local s = Instance.new("SphereHandleAdornment")
+	s.Name = "ObstacleGenerator_" .. key
+	s.Archivable = false
+	s.Adornee = workspace.Terrain
+	s.CFrame = CFrame.new(pos + Vector3.new(0, 1.2, 0))
+	s.Radius = 1.2
+	s.Color3 = color
+	s.Transparency = 0.15
+	s.AlwaysOnTop = true
+	s.ZIndex = 5
+	s.Parent = CoreGui
+	markers[key] = s
+end
+
+local picking = nil
+local function stopPicking()
+	if picking then
+		picking.conn:Disconnect()
+		local refresh = picking.refresh
+		picking = nil
+		refresh()
+	end
+end
+plugin.Deactivation:Connect(stopPicking)
+
+local function pointField(labelText, key, color)
+	local idle = "Klik, lalu klik di map"
+	local b = rowButton(labelText, idle)
+	local function refresh()
+		local p = state[key]
+		b.Text = p and string.format("✓ (%.0f, %.0f, %.0f)", p.X, p.Y, p.Z) or idle
+	end
+	b.Activated:Connect(function()
+		if picking and picking.key == key then
+			plugin:Deactivate() -- klik tombol lagi = batal
+			setStatus("Pemilihan " .. labelText .. " dibatalkan.")
+			return
+		end
+		stopPicking()
+		plugin:Activate(true)
+		local mouse = plugin:GetMouse()
+		b.Text = "Klik di map... (klik di sini = batal)"
+		setStatus("Arahkan kursor ke viewport 3D dan klik permukaan untuk " .. labelText .. ".")
+		local conn = mouse.Button1Down:Connect(function()
+			local ray = mouse.UnitRay
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			local ignore = {}
+			for _, name in ipairs({ state.outputName, previewName() }) do
+				local f = workspace:FindFirstChild(name)
+				if f and (f:GetAttribute(OUTPUT_TAG) or f:GetAttribute(PREVIEW_TAG)) then
+					table.insert(ignore, f)
+				end
+			end
+			params.FilterDescendantsInstances = ignore
+			local hit = castSurface(ray.Origin, ray.Direction * 10000, params)
+			if not hit then
+				setStatus("Klik tidak mengenai permukaan apa pun. Coba klik tanah/part di map.")
+				return
+			end
+			state[key] = hit.Position
+			setMarker(key, hit.Position, color)
+			local msg = string.format("%s = (%.1f, %.1f, %.1f) di %s", labelText, hit.Position.X, hit.Position.Y, hit.Position.Z, hit.Instance.Name)
+			if hit.Normal.Y < 0.6 then
+				msg ..= "\nPerhatian: permukaan yang diklik curam/tegak. Sebaiknya klik permukaan datar tempat karakter berdiri."
+			end
+			setStatus(msg)
+			plugin:Deactivate()
+		end)
+		picking = { key = key, conn = conn, refresh = refresh }
+	end)
+	refresh()
 end
 
 -- Isi panel ----------------------------------------------------------------
 
 section("1. Sumber & titik")
-pickerField("Folder model", "source", function(o)
-	return o:IsA("Folder") or o:IsA("Model")
-end, "Pilih sebuah Folder/Model berisi model rintangan.")
-pickerField("Titik awal", "startObj", function(o)
-	return o:IsA("BasePart") or o:IsA("Model") or o:IsA("Attachment")
-end, "Titik awal harus Part, Model, atau Attachment.")
-pickerField("Titik akhir", "finishObj", function(o)
-	return o:IsA("BasePart") or o:IsA("Model") or o:IsA("Attachment")
-end, "Titik akhir harus Part, Model, atau Attachment.")
+folderField()
+pointField("Titik awal", "startPos", Color3.fromRGB(60, 200, 90))
+pointField("Titik akhir", "finishPos", Color3.fromRGB(230, 70, 70))
 
 section("2. Aturan")
 do
@@ -1477,7 +1638,7 @@ do
 	end)
 end
 
-status = makeText("TextLabel", "Cara pilih: klik objek di Explorer dulu, lalu klik tombol di sebelah Folder model / Titik awal / Titik akhir.", scroll)
+status = makeText("TextLabel", "Pilih folder model dari daftar, lalu klik tombol Titik awal / Titik akhir dan klik lokasinya di map.", scroll)
 status.Size = UDim2.new(1, 0, 0, 0)
 status.AutomaticSize = Enum.AutomaticSize.Y
 status.TextWrapped = true
@@ -1489,4 +1650,6 @@ theme(status, "TextColor3", SC.DimmedText)
 
 plugin.Unloading:Connect(function()
 	clearArcs()
+	setMarker("startPos", nil)
+	setMarker("finishPos", nil)
 end)
