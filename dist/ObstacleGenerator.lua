@@ -1326,22 +1326,34 @@ local function textField(labelText, key, isNumber)
 	return box
 end
 
+local status -- label status, dibuat di bawah
+
+local function setStatus(text)
+	if status then
+		status.Text = text
+	end
+end
+
 local function pickerField(labelText, key, accept, hint)
 	local f = row(labelText)
-	local b = styledButton("(pilih di Explorer, lalu klik)", f)
+	local b = styledButton("Klik untuk ambil dari Selection", f)
 	b.Size = UDim2.new(0.58, 0, 1, 0)
 	b.Position = UDim2.new(0.42, 0, 0, 0)
 	b.TextTruncate = Enum.TextTruncate.AtEnd
 	local function refresh()
 		local o = state[key]
-		b.Text = (o and o.Parent) and o.Name or "(pilih di Explorer, lalu klik)"
+		b.Text = (o and o.Parent) and ("✓ " .. o.Name) or "Klik untuk ambil dari Selection"
 	end
-	b.MouseButton1Click:Connect(function()
-		local sel = Selection:Get()[1]
-		if sel and accept(sel) then
-			state[key] = sel
+	b.Activated:Connect(function()
+		local selected = Selection:Get()
+		local sel = selected[1]
+		if not sel then
+			setStatus(labelText .. ": belum ada yang dipilih. Klik objeknya dulu di Explorer, lalu klik tombol ini lagi.")
+		elseif not accept(sel) then
+			setStatus(labelText .. ": '" .. sel.Name .. "' (" .. sel.ClassName .. ") tidak cocok. " .. hint)
 		else
-			warn("[Obstacle Generator] " .. hint)
+			state[key] = sel
+			setStatus(labelText .. " = " .. sel:GetFullName())
 		end
 		refresh()
 	end)
@@ -1350,7 +1362,6 @@ local function pickerField(labelText, key, accept, hint)
 end
 
 -- Isi panel ----------------------------------------------------------------
-local status
 
 section("1. Sumber & titik")
 pickerField("Folder model", "source", function(o)
@@ -1466,7 +1477,7 @@ do
 	end)
 end
 
-status = makeText("TextLabel", "Pilih folder model, titik awal & akhir, lalu klik Preview.", scroll)
+status = makeText("TextLabel", "Cara pilih: klik objek di Explorer dulu, lalu klik tombol di sebelah Folder model / Titik awal / Titik akhir.", scroll)
 status.Size = UDim2.new(1, 0, 0, 0)
 status.AutomaticSize = Enum.AutomaticSize.Y
 status.TextWrapped = true
