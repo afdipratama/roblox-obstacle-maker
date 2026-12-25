@@ -49,7 +49,14 @@ Pemain scan QRIS / buka link ──> Saweria ──webhook──> Cloudflare Wor
 
 2. Buka `ServerScriptService.DonasiQRConfig`, lalu isi `FeedUrl`, `FeedKey`, `DonationLink`, `Instruction`, dan `GoalRupiah`.
 3. Buka **Game Settings → Security**, lalu nyalakan **Allow HTTP Requests**.
-4. (Opsional) Beri Tag `DonasiQRBoard` pada sebuah Part untuk menjadikannya papan donasi.
+4. **Papan donasi siap pakai:** arahkan kamera Studio ke tempat papan akan dipasang. Tempel isi `BuatPapanDonasi.lua` ke Command Bar, lalu tekan Enter. Papan kayu dengan tiang dan atap akan muncul di depan kamera, menghadap Anda. Setelah itu papan bisa digeser, diputar, atau diduplikat. Isinya (judul, link, progress, dan daftar donatur) baru tampil saat game dijalankan dengan Play.
+   - Anda juga bisa memakai Part sendiri: cukup beri Tag `DonasiQRBoard`. Kalau tulisannya terlalu besar atau terlalu kecil, ubah attribute `DonasiScale` pada Part itu, misalnya `0.8` atau `1.2`.
+
+## Apakah akan kena moderation?
+- **Papan dan teksnya tidak diperiksa moderasi otomatis.** Part dan teks yang dibuat lewat script tidak diunggah sebagai aset, jadi tidak melalui pemeriksaan gambar.
+- **Nama dan pesan donatur aman,** karena sudah disaring dengan filter teks Roblox sebelum ditampilkan.
+- **Gambar QR berisiko,** karena aset gambar diperiksa moderasi otomatis, dan menurut laporan di forum developer Roblox gambar QR sering ditolak. Taruh QRIS di deskripsi game atau Discord.
+- **Link Saweria dalam bentuk teks** tidak ditolak secara otomatis. Tapi kalau ada pemain yang melaporkan game Anda, moderator bisa menganggapnya "mengarahkan pemain keluar dari Roblox". Paling aman, kosongkan `DonationLink` dan tulis `Instruction` seperti "Info donasi ada di deskripsi game".
 
 ## Keamanan dan privasi
 - `FeedKey` disimpan di ServerScriptService, sehingga tidak bisa dibaca pemain.

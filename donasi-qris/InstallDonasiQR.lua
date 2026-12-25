@@ -447,7 +447,7 @@ local function attachBoard(part)
 	sg.Adornee = part
 	sg.Face = (typeof(faceName) == "string" and Enum.NormalId[faceName]) or Enum.NormalId.Front
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	sg.PixelsPerStud = 40
+	sg.PixelsPerStud = 50
 	sg.LightInfluence = 0
 	sg.ResetOnSpawn = false
 	local bg = Instance.new("Frame")
@@ -455,7 +455,8 @@ local function attachBoard(part)
 	bg.BackgroundColor3 = C.bg
 	bg.ClipsDescendants = true
 	bg.Parent = sg
-	buildContent(bg, 1.3)
+	local scale = part:GetAttribute("DonasiScale")
+	buildContent(bg, typeof(scale) == "number" and scale or 1)
 	sg.Parent = playerGui
 	boards[part] = sg
 end
