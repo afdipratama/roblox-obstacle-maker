@@ -456,7 +456,50 @@ local function attachBoard(part)
 	bg.ClipsDescendants = true
 	bg.Parent = sg
 	local scale = part:GetAttribute("DonasiScale")
-	buildContent(bg, typeof(scale) == "number" and scale or 1)
+	scale = typeof(scale) == "number" and scale or 1
+	local img = part:GetAttribute("DonasiImage")
+	if typeof(img) == "number" then
+		img = tostring(img)
+	end
+	if typeof(img) == "string" and img ~= "" then
+		-- papan besar: gambar di kiri, info donasi di kanan
+		if img:match("^%d+$") then
+			img = "rbxassetid://" .. img
+		end
+		local left = Instance.new("Frame")
+		left.BackgroundTransparency = 1
+		left.Size = UDim2.fromScale(0.45, 1)
+		left.Parent = bg
+		local pic = Instance.new("ImageLabel")
+		pic.BackgroundTransparency = 1
+		pic.Image = img
+		pic.ScaleType = Enum.ScaleType.Fit
+		pic.AnchorPoint = Vector2.new(0.5, 0)
+		pic.Position = UDim2.new(0.5, 0, 0, 16)
+		pic.Size = UDim2.new(1, -32, 1, -100)
+		pic.Parent = left
+		local caption = part:GetAttribute("DonasiCaption")
+		if typeof(caption) == "string" and caption ~= "" then
+			local cap = Instance.new("TextLabel")
+			cap.BackgroundTransparency = 1
+			cap.Text = caption
+			cap.Font = Enum.Font.GothamBlack
+			cap.TextScaled = true
+			cap.TextColor3 = C.accent
+			cap.AnchorPoint = Vector2.new(0.5, 1)
+			cap.Position = UDim2.new(0.5, 0, 1, -12)
+			cap.Size = UDim2.new(1, -32, 0, 70)
+			cap.Parent = left
+		end
+		local right = Instance.new("Frame")
+		right.BackgroundTransparency = 1
+		right.Position = UDim2.fromScale(0.45, 0)
+		right.Size = UDim2.fromScale(0.55, 1)
+		right.Parent = bg
+		buildContent(right, scale)
+	else
+		buildContent(bg, scale)
+	end
 	sg.Parent = playerGui
 	boards[part] = sg
 end
